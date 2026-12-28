@@ -10,7 +10,7 @@ Form: https://docs.google.com/forms/d/e/1FAIpQLSfyfa0GMCBakU0rt54H54aFKYaVroS7R0
 ## Links
 
 - Live: https://nana-purl-kg7o.sprites.app (click "Try on a sample sweater" to see the moths)
-- Demo: `demo/real-demo.mp4`, 48 seconds, recorded on the live Sprite with waits sped up
+- Demo: `demo/real-demo.mp4`, 57 seconds, recorded on the live Sprite with waits sped up
 - Longer version with animated intro: script in `demo/GROK.md`
 
 ## Post

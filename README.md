@@ -12,7 +12,7 @@ Nana is an elderly sheep who knits from her own wool. Tell her things, by voice 
 - **She speaks first.** An hourly automation wakes the Sprite, lets the moths in, and leaves you a morning note.
 - **You can honk the reindeer.**
 
-**Try her:** https://nana-purl-kg7o.sprites.app. Click "Try on a sample sweater" to see the moths. There is a [48-second demo](demo/real-demo.mp4).
+**Try her:** https://nana-purl-kg7o.sprites.app. Click "Try on a sample sweater" to see the moths. There is a [57-second demo](demo/real-demo.mp4).
 
 ## How it uses Sprites
 

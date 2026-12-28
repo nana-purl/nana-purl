@@ -1,13 +1,13 @@
 # Demo video: Grok Imagine script
 
-Three Grok clips around the real recording, about 70 seconds in all.
+Three Grok clips around the real recording, about 80 seconds in all.
 Use Grok for the characters only. It redraws on-screen text as gibberish, so do not animate stills 01 to 06; the real app is in `real-demo.mp4`.
 
 | Order | Clip | Source | Length |
 | - | - | - | - |
 | 1 | Nana introduces herself | Grok, from `08-nana.png` | 8 s |
 | 2 | The sweater comes alive | Grok, from `07-sweater-only.png` | 6 s |
-| 3 | The app, for real | `real-demo.mp4` | 48 s |
+| 3 | The app, for real | `real-demo.mp4` | 57 s |
 | 4 | Nana's warning | Grok, from `08-nana.png` | 8 s |
 
 Upload the still, paste the prompt, set the length, and choose the highest resolution offered. The clip keeps the still's 16:9 shape. Make three or four of each and keep the best.

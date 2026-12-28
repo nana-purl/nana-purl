@@ -215,3 +215,11 @@ test('a broken model is not mistaken for a wrong path', async (t) => {
   const { gateway, nana } = await rig(t, { providers: ['openrouter'], brain: () => ({ status: 404, message: 'Provider returned error' }) });
   assert.equal((await nana.api('POST', '/talk', { text: 'hi' })).status, 502); assert.equal(gateway.calls.length, 1);
 });
+
+test('replies are spoken a sentence at a time, with nothing lost', async () => {
+  const { sentences } = await import('../src/connectors.js');
+  assert.deepEqual(sentences("Oh, dear. Ana's in the wool now. Bring her round!"), ["Oh, dear. Ana's in the wool now.", 'Bring her round!']);
+  assert.deepEqual(sentences('No full stop here'), ['No full stop here']);
+  const long = Array(9).fill('This is one whole sentence of wool.').join(' ');
+  assert.equal(sentences(long).length, 4); assert.equal(sentences(long).join(' '), long);
+});

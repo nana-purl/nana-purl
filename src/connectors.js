@@ -170,11 +170,24 @@ export async function listen(audio, type) {
 }
 
 export const SPOKEN = 700; // Characters read aloud at most.
+// Flux sends nothing until a whole request is spoken, so a long reply means a long silence.
+// Speaking the sentences side by side gets the first one out in a few seconds.
+export function sentences(text, most = 4) {
+  const out = [];
+  for (const bit of text.slice(0, SPOKEN).match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g) ?? []) {
+    if (out.length && (out.at(-1).length < 25 || out.length === most)) out[out.length - 1] += bit; else out.push(bit);
+  }
+  return out.map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]/u.test(x));
+}
+
 export async function speak(text) {
   // Flux voices live on v2 and can be slowed down. Aura voices stay on v1.
   const how = VOICE.startsWith('flux-') ? '/v2/speak?speed=0.85&expressivity=1&' : '/v1/speak?';
-  const res = await call('deepgram', `${how}model=${encodeURIComponent(VOICE)}&encoding=mp3`, { json: { text: text.slice(0, SPOKEN) } });
-  return res.body; // A stream, so she can start talking before the end is ready.
+  const parts = sentences(text).map((t) => call('deepgram', `${how}model=${encodeURIComponent(VOICE)}&encoding=mp3`, { json: { text: t } })
+    .then(async (res) => Buffer.from(await res.arrayBuffer())));
+  for (const p of parts) p.catch(() => {}); // Reported when its turn comes.
+  await parts[0]; // Fail before any sound is sent, not after.
+  return (async function* () { for (const p of parts) yield await p; })();
 }
 
 // --- Long memory: Pinecone Documents API ---

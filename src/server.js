@@ -21,7 +21,7 @@ const tickToken = randomBytes(24).toString('hex');
 const voices = new Map();
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
-const FILES = new Set(['/index.html', '/app.js', '/loom.js', '/yarn.js', '/style.css', '/favicon.svg']);
+const FILES = new Set(['/index.html', '/app.js', '/loom.js', '/yarn.js', '/quaver.js', '/style.css', '/favicon.svg']);
 const HEADERS = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",

@@ -19,7 +19,7 @@ Nana is an elderly sheep who knits from her own wool. Tell her things, by voice 
 | Sprites feature | What Nana does with it |
 | - | - |
 | Claude or OpenRouter connector | Her brain: a tool-using loop (`knit`, `recall`, `darn`, `reschedule`, `unravel`) |
-| Deepgram connector | Her ears (Nova-3) and voice (Aura-2) |
+| Deepgram connector | Her ears (Nova-3) and voice (Flux), aged in the browser with a quaver |
 | Pinecone connector | Finds patches by meaning, through the Documents API |
 | Connector gateway | No provider keys on the Sprite. She asks the gateway what is connected at runtime |
 | Automations | The hourly moth check and the morning note |

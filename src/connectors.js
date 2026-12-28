@@ -13,7 +13,7 @@ const asked = (process.env.NANA_MODEL ?? '').split(',').map((m) => m.trim()).fil
 const allowed = asked.filter((m) => PAID_OK || isFree(m)).slice(0, 3);
 const MODELS = allowed.length ? allowed : FREE;
 if (allowed.length < asked.length) console.warn('[models] ignoring some of NANA_MODEL: at most three, and paid models need NANA_ALLOW_PAID=1');
-const VOICE = process.env.NANA_VOICE ?? 'aura-2-athena-en';
+const VOICE = process.env.NANA_VOICE ?? 'flux-steph-en';
 // Fixed on purpose: automatic detection took accented English for Turkish. 'multi' hears a mix of languages.
 const LANGUAGE = process.env.NANA_LANGUAGE ?? 'en';
 const INDEX = process.env.NANA_PINECONE_INDEX ?? 'nana-purl';
@@ -171,7 +171,9 @@ export async function listen(audio, type) {
 
 export const SPOKEN = 700; // Characters read aloud at most.
 export async function speak(text) {
-  const res = await call('deepgram', `/v1/speak?model=${encodeURIComponent(VOICE)}&encoding=mp3`, { json: { text: text.slice(0, SPOKEN) } });
+  // Flux voices live on v2 and can be slowed down. Aura voices stay on v1.
+  const how = VOICE.startsWith('flux-') ? '/v2/speak?speed=0.85&expressivity=1&' : '/v1/speak?';
+  const res = await call('deepgram', `${how}model=${encodeURIComponent(VOICE)}&encoding=mp3`, { json: { text: text.slice(0, SPOKEN) } });
   return Buffer.from(await res.arrayBuffer());
 }
 

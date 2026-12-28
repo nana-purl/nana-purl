@@ -23,7 +23,7 @@ export async function fakeGateway({ custom = false, seconds = 4, providers = ['o
     if (provider === 'claude' || provider === 'anthropic') return path === '/v1/messages' ? send(200, brain(json, calls)) : send(404, { error: 'no route' });
     if (provider === 'deepgram') {
       if (path === '/v1/listen') return send(200, { metadata: { duration: seconds }, results: { channels: [{ alternatives: [{ transcript: 'I promised to call Priya tomorrow.' }] }] } });
-      if (path === '/v1/speak') { res.writeHead(200, { 'content-type': 'audio/mpeg' }); return res.end(Buffer.from('ID3fake')); }
+      if (path === '/v2/speak') { res.writeHead(200, { 'content-type': 'audio/mpeg' }); return res.end(Buffer.from('ID3fake')); }
     }
     if (provider === 'pinecone') {
       if (path === '/indexes' && req.method === 'POST') { index.exists = true; return send(201, json); }

@@ -1,5 +1,6 @@
 import { weave, paint, paintPatch, slot, COLS, MID, ASPECT, PATCH_W, PATCH_H, HALF } from './loom.js';
 import { holeCount } from './yarn.js';
+import { quaver, RATE } from './quaver.js';
 
 const $ = (id) => document.getElementById(id);
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -151,8 +152,12 @@ $('nose').onclick = () => { honking = performance.now() + 220; blip('sawtooth', 
 const player = new Audio();
 player.onplaying = () => document.body.classList.add('speaking');
 player.onpause = player.onended = player.onerror = () => document.body.classList.remove('speaking');
+let aged = false;
 function speak(id) {
   if (!voiceOn || !state.care.voice) return;
+  const a = audio();
+  if (!aged) { aged = true; quaver(a, a.createMediaElementSource(player)); }
+  player.preservesPitch = false; player.defaultPlaybackRate = RATE;
   player.src = `/api/speak/${id}`;
   player.play().catch(() => document.body.classList.remove('speaking'));
 }

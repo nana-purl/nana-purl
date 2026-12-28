@@ -154,7 +154,7 @@ async function api(req, res, path) {
 // Called hourly by a Sprites automation, which wakes the Sprite if it is asleep.
 async function tick() {
   const done = { sweaters: 0, moths: 0, letters: 0, errors: 0 };
-  const brain = Boolean((await net.discover()).openrouter);
+  const brain = Boolean(await net.brain());
   for (const id of await store.ids()) {
     done.sweaters++;
     try {

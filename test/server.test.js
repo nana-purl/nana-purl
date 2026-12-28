@@ -108,3 +108,29 @@ test('the hourly tick notices moths', async (t) => {
   const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../scripts/tick.js', import.meta.url))], { env: nana.env });
   assert.match(stdout, /^200 .*"moths":1/);
 });
+
+test('thinks through a Claude connector when there is no OpenRouter', async (t) => {
+  const thought = { type: 'thinking', thinking: '', signature: 'sig' };
+  const use = (id, title) => ({ type: 'tool_use', id, name: 'knit', input: { title, text: title, kind: 'memory', motif } });
+  const { gateway, nana } = await rig(t, { providers: ['claude'], brain: (j) => Array.isArray(j.messages.at(-1).content)
+    ? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Two more patches.' }] }
+    : { stop_reason: 'tool_use', content: [thought, use('a', 'Cats'), use('b', 'Dogs')] } });
+  const r = await nana.api('POST', '/talk', { text: 'I like cats and dogs' });
+  assert.equal(r.status, 200); assert.equal(r.json.patches.length, 2); assert.equal(r.json.care.brainName, 'Claude');
+  const [one, two] = gateway.calls.map((c) => c.json);
+  assert.equal(one.model, 'claude-sonnet-5-6'); assert.match(one.system, /Nana Purl/); assert.equal(one.tools[0].input_schema.type, 'object');
+  assert.deepEqual(two.messages.at(-2).content[0], thought);
+  assert.deepEqual(two.messages.at(-1).content.map((b) => b.tool_use_id), ['a', 'b']);
+  assert.deepEqual(two.tools, one.tools); assert.equal(two.system, one.system);
+});
+
+test('Claude is made to answer on the last step, and a cut-off tool call is never run', async (t) => {
+  const { gateway, nana } = await rig(t, { providers: ['anthropic'], brain: (j) => j.tool_choice?.type === 'none'
+    ? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Enough.' }] }
+    : j.messages.at(-1).content === 'cut' ? { stop_reason: 'max_tokens', content: [{ type: 'tool_use', id: 'x', name: 'knit', input: { title: 'Half' } }] }
+    : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'r', name: 'recall', input: { query: 'x' } }] } });
+  const r = await nana.api('POST', '/talk', { text: 'loop' });
+  assert.equal(r.status, 200); assert.equal(gateway.calls.length, 6);
+  const cut = await nana.api('POST', '/talk', { text: 'cut' });
+  assert.equal(cut.status, 502); assert.equal((await nana.api('GET', '/sweater')).json?.patches?.length ?? 0, 0);
+});

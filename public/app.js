@@ -199,7 +199,7 @@ function render(next, { animate = false } = {}) {
   $('wipe').disabled = !state.patches.length && !state.messages.length;
 
   const c = state.care, name = (v, label) => (v === 'connector' ? `${label} connector` : v ? `${label}, local key` : 'not connected');
-  const label = [['Brain', name(c.brain, 'OpenRouter')], ['Voice', name(c.voice, 'Deepgram')], ['Long memory', name(c.memory, 'Pinecone')]];
+  const label = [['Brain', name(c.brain, c.brainName)], ['Voice', name(c.voice, 'Deepgram')], ['Long memory', name(c.memory, 'Pinecone')]];
   if (c.brain === 'connector') label.push(['Keys kept here', 'none']);
   if (state.public) label.push(['Shared machine', 'tell her no secrets']);
   $('care').replaceChildren(...label.flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })]));

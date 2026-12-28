@@ -42,8 +42,9 @@ export async function discover({ fresh = false } = {}) {
 
 export async function careLabel() {
   const m = await discover();
+  const b = await brain();
   return {
-    brain: m.openrouter?.via ?? null, voice: m.deepgram?.via ?? null, memory: m.pinecone?.via ?? null,
+    brain: m[b]?.via ?? null, brainName: b && BRAINS[b], voice: m.deepgram?.via ?? null, memory: m.pinecone?.via ?? null,
     model: MODEL,
   };
 }
@@ -66,17 +67,34 @@ async function call(provider, path, { method = 'POST', json, body, headers = {},
   return res;
 }
 
-// --- Brain: OpenRouter ---
+// --- Brain: OpenRouter, or Claude directly ---
+
+const BRAINS = { openrouter: 'OpenRouter', claude: 'Claude', anthropic: 'Claude' };
+const MAX_TOKENS = 16000; // Room to think and to draw. Only what is used is billed.
+
+export async function brain() {
+  const m = await discover();
+  return Object.keys(BRAINS).find((p) => m[p]) ?? null;
+}
+
+// Speaks the chat-completions shape to the agent, whichever brain answers.
+// `last` asks for a spoken answer with no more tool calls.
+export async function think(messages, tools, { last = false } = {}) {
+  const provider = await brain();
+  if (!provider) throw new ConnectorError('brain', 'not connected');
+  return provider === 'openrouter' ? viaOpenRouter(messages, tools, last) : viaClaude(provider, messages, tools, last);
+}
 
 let chatPath = null;
-export async function think(messages, tools) {
+async function viaOpenRouter(messages, tools, last) {
   const { openrouter } = await discover();
   // The connector's own usage snippet is the best evidence of the path it forwards.
   const hinted = openrouter?.snippet.match(/openrouter\/[^/\s"']+(\/[^\s"'\\]*chat\/completions)/)?.[1];
   const paths = chatPath ? [chatPath] : [...new Set([hinted, '/chat/completions', '/v1/chat/completions', '/api/v1/chat/completions'].filter(Boolean))];
+  const json = { model: MODEL, messages: messages.map(({ blocks, ...m }) => m), max_tokens: MAX_TOKENS, ...(tools ? { tools, ...(last ? { tool_choice: 'none' } : {}) } : {}) };
   for (const [i, path] of paths.entries()) {
     try {
-      const res = await call('openrouter', path, { json: { model: MODEL, messages, max_tokens: 2500, ...(tools ? { tools } : {}) }, timeout: 90e3 });
+      const res = await call('openrouter', path, { json, timeout: 90e3 });
       const data = await res.json();
       const msg = data.choices?.[0]?.message;
       if (!msg) throw new ConnectorError('openrouter', 'no answer', data.error?.message);
@@ -87,6 +105,40 @@ export async function think(messages, tools) {
       throw e;
     }
   }
+}
+
+// OpenRouter writes anthropic/claude-sonnet-5.6 where Anthropic writes claude-sonnet-5-6.
+const claudeModel = () => (MODEL.startsWith('anthropic/') ? MODEL.slice(10).replaceAll('.', '-') : 'claude-sonnet-5-6');
+
+async function viaClaude(provider, messages, tools, last) {
+  const turns = [];
+  for (const m of messages) {
+    if (m.role === 'system') continue;
+    if (m.role === 'tool') {
+      // Every result from one step belongs in a single user message.
+      const block = { type: 'tool_result', tool_use_id: m.tool_call_id, content: m.content };
+      const prev = turns.at(-1);
+      if (prev?.results) prev.content.push(block); else turns.push({ role: 'user', content: [block], results: true });
+    } else turns.push({ role: m.role, content: m.blocks ?? m.content }); // Thinking blocks must go back untouched.
+  }
+  const res = await call(provider, '/v1/messages', {
+    headers: { 'anthropic-version': '2023-06-01' }, timeout: 90e3,
+    json: {
+      model: claudeModel(), max_tokens: MAX_TOKENS, output_config: { effort: 'medium' },
+      system: messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'),
+      messages: turns.map(({ role, content }) => ({ role, content })),
+      // The tool list stays the same all turn, because thinking is tied to what came before it.
+      ...(tools ? { tools: tools.map(({ function: f }) => ({ name: f.name, description: f.description, input_schema: f.parameters })), ...(last ? { tool_choice: { type: 'none' } } : {}) } : {}),
+    },
+  });
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') return { content: 'No, dear. I will not be knitting that one.' };
+  const blocks = data.content ?? [];
+  const content = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('').trim() || null;
+  // A call is only complete when the model stopped in order to make it.
+  const calls = data.stop_reason === 'tool_use' ? blocks.filter((b) => b.type === 'tool_use') : [];
+  if (!content && !calls.length) throw new ConnectorError(provider, 'no answer', data.stop_reason);
+  return { content, blocks, tool_calls: calls.map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input) } })) };
 }
 
 // --- Ears and voice: Deepgram ---

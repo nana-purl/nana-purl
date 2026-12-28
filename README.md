@@ -16,7 +16,7 @@ Nana is an elderly sheep who knits from her own wool. Tell her things, by voice 
 
 | Sprites feature | What Nana does with it |
 | - | - |
-| OpenRouter connector | Her brain: a tool-using loop (`knit`, `recall`, `darn`, `reschedule`, `unravel`) |
+| Claude or OpenRouter connector | Her brain: a tool-using loop (`knit`, `recall`, `darn`, `reschedule`, `unravel`) |
 | Deepgram connector | Her ears (Nova-3) and voice (Aura-2) |
 | Pinecone connector | Finds patches by meaning, through the Documents API |
 | Connector gateway | No provider keys on the Sprite. She asks the gateway what is connected at runtime |
@@ -24,7 +24,7 @@ Nana is an elderly sheep who knits from her own wool. Tell her things, by voice 
 | Sleep and wake | The page never polls, so the Sprite can sleep between visits |
 | Durable disk | One JSON file per sweater |
 
-Only OpenRouter is needed for the full agent. Without Deepgram she is text-only, and without Pinecone she searches by keyword. With no connectors she is an honest, sleepy notebook. The care label under the sweater shows what is connected.
+Only a brain is needed for the full agent: Claude (linked billing or API key) or OpenRouter. If both are connected she uses OpenRouter. Without Deepgram she is text-only, and without Pinecone she searches by keyword. With no connectors she is an honest, sleepy notebook. The care label under the sweater shows what is connected.
 
 ## Run it on a Sprite
 
@@ -36,7 +36,7 @@ ORG=my-org TZ_NAME=Asia/Kolkata ./scripts/deploy.sh            # private, just f
 ORG=my-org PUBLIC=1 SPRITE=nana-demo ./scripts/deploy.sh       # public demo
 ```
 
-Then, in the Fly.io dashboard, open **Sprites → Connectors → Add connector**. Add OpenRouter, Deepgram and Pinecone, and give each one access to the name prefix `nana-`. Nana notices new connectors within a minute.
+Then, in the Fly.io dashboard, open **Sprites → Connectors → Add connector**. Add Claude (or OpenRouter, if your organization is offered it), Deepgram and Pinecone, and give each one access to the name prefix `nana-`. Nana notices new connectors within a minute.
 
 In public mode every visitor gets a separate sweater, tied to a cookie, with daily limits (`NANA_DAILY_PER_SWEATER`, `NANA_DAILY_TOTAL`). The limits reset when the server restarts, so also set a cap at your providers.
 

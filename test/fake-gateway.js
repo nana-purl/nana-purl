@@ -20,6 +20,7 @@ export async function fakeGateway({ providers = ['openrouter', 'deepgram', 'pine
       const out = brain(json, calls);
       return out.status ? send(out.status, { error: { message: 'nope' } }) : send(200, { choices: [{ message: { role: 'assistant', ...out } }] });
     }
+    if (provider === 'claude' || provider === 'anthropic') return path === '/v1/messages' ? send(200, brain(json, calls)) : send(404, { error: 'no route' });
     if (provider === 'deepgram') {
       if (path === '/v1/listen') return send(200, { results: { channels: [{ alternatives: [{ transcript: 'I promised to call Priya tomorrow.' }] }] } });
       if (path === '/v1/speak') { res.writeHead(200, { 'content-type': 'audio/mpeg' }); return res.end(Buffer.from('ID3fake')); }

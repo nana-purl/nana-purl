@@ -154,17 +154,17 @@ async function useTool(s, name, args, trace) {
 
 // One turn of conversation. Mutates the sweater; the store saves it.
 export async function talk(s, text) {
-  if (!(await net.discover()).openrouter) return napping(s, text);
+  if (!(await net.brain())) return napping(s, text);
   const history = s.messages.slice(-16).map((m) => ({ role: m.role === 'nana' ? 'assistant' : 'user', content: m.text }));
   while (history[0]?.role === 'assistant') history.shift();
   const messages = [{ role: 'system', content: systemPrompt(s, Date.now()) }, ...history, { role: 'user', content: text }];
   const trace = [];
   let reply = '';
   for (let step = 0; step < 6; step++) {
-    const msg = await net.think(messages, step < 5 ? TOOLS : undefined);
+    const msg = await net.think(messages, TOOLS, { last: step === 5 });
     if (msg.content) reply = msg.content;
     if (!msg.tool_calls?.length) break;
-    messages.push({ role: 'assistant', content: msg.content ?? null, tool_calls: msg.tool_calls });
+    messages.push({ role: 'assistant', content: msg.content ?? null, tool_calls: msg.tool_calls, blocks: msg.blocks });
     for (const c of msg.tool_calls) {
       let result;
       try { result = await useTool(s, c.function.name, JSON.parse(c.function.arguments || '{}'), trace); }

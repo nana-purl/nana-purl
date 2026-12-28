@@ -19,6 +19,7 @@ const PUBLIC = process.env.NANA_PUBLIC === '1';
 const store = new Store(join(DATA, 'sweaters'));
 const tickToken = randomBytes(24).toString('hex');
 const voices = new Map();
+const SOUND = { 'content-type': 'audio/mpeg', 'cache-control': 'private, no-cache' };
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const FILES = new Set(['/index.html', '/app.js', '/loom.js', '/yarn.js', '/quaver.js', '/style.css', '/favicon.svg']);
@@ -157,12 +158,23 @@ async function api(req, res, path) {
       const m = (await store.read(id)).messages.find((x) => x.id === speech[1] && x.role === 'nana');
       if (!m) throw new HttpError(404, 'She never said that.');
       meter.take('voice', who, { n: Math.ceil(Math.min(m.text.length, net.SPOKEN) / 200) });
-      const audio = await slowly(() => net.speak(m.text));
-      voices.set(key, audio);
-      if (voices.size > 60) voices.delete(voices.keys().next().value);
+      const piece = /^bytes=(?!0-$)/.test(req.headers.range ?? ''); // Safari wants pieces, which need the whole file first.
+      await slowly(async () => {
+        const chunks = [], body = await net.speak(m.text);
+        if (!piece) res.writeHead(200, SOUND);
+        for await (const c of body) { chunks.push(c); if (!piece && !res.destroyed) res.write(c); }
+        // Kept only when complete, so a dropped call is never replayed half-finished.
+        voices.set(key, Buffer.concat(chunks));
+        if (voices.size > 60) voices.delete(voices.keys().next().value);
+      });
+      if (!piece) return res.end();
     }
-    res.writeHead(200, { 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=3600' });
-    return res.end(voices.get(key));
+    const all = voices.get(key), r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+    if (!r) { res.writeHead(200, { ...SOUND, 'accept-ranges': 'bytes', 'content-length': all.length }); return res.end(all); }
+    const from = Number(r[1]), to = Math.min(r[2] ? Number(r[2]) : Infinity, all.length - 1);
+    if (from > to) { res.writeHead(416, { 'content-range': `bytes */${all.length}` }); return res.end(); }
+    res.writeHead(206, { ...SOUND, 'accept-ranges': 'bytes', 'content-length': to - from + 1, 'content-range': `bytes ${from}-${to}/${all.length}` });
+    return res.end(all.subarray(from, to + 1));
   }
   const one = /^\/api\/patches\/([a-z0-9]{10})(\/done)?$/.exec(path);
   if (one && (one[2] ? req.method === 'POST' : req.method === 'DELETE')) {

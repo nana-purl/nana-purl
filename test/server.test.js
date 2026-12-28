@@ -79,6 +79,10 @@ test('hears and speaks through Deepgram, only her own words', async (t) => {
   const [you, her] = json.messages;
   for (let i = 0; i < 2; i++) assert.equal((await nana.api('GET', `/speak/${her.id}`)).buf.toString(), 'ID3fake');
   assert.equal(gateway.calls.filter((c) => c.path === '/v2/speak').length, 1, 'cached');
+  const bit = await nana.api('GET', `/speak/${her.id}`, null, { range: 'bytes=0-1' });
+  assert.equal(bit.status, 206); assert.equal(bit.buf.toString(), 'ID'); assert.equal(bit.res.headers.get('content-range'), 'bytes 0-1/7');
+  const second = (await nana.api('POST', '/talk', { text: 'again' })).json.messages.at(-1);
+  assert.equal((await nana.api('GET', `/speak/${second.id}`, null, { range: 'bytes=0-1' })).status, 206, 'Safari asks for a piece first');
   assert.equal((await nana.api('GET', `/speak/${you.id}`)).status, 404);
 });
 

@@ -174,7 +174,7 @@ export async function speak(text) {
   // Flux voices live on v2 and can be slowed down. Aura voices stay on v1.
   const how = VOICE.startsWith('flux-') ? '/v2/speak?speed=0.85&expressivity=1&' : '/v1/speak?';
   const res = await call('deepgram', `${how}model=${encodeURIComponent(VOICE)}&encoding=mp3`, { json: { text: text.slice(0, SPOKEN) } });
-  return Buffer.from(await res.arrayBuffer());
+  return res.body; // A stream, so she can start talking before the end is ready.
 }
 
 // --- Long memory: Pinecone Documents API ---

@@ -11,7 +11,8 @@ Form: https://docs.google.com/forms/d/e/1FAIpQLSfyfa0GMCBakU0rt54H54aFKYaVroS7R0
 
 - Live: https://nana-purl-kg7o.sprites.app (click "Try on a sample sweater" to see the moths)
 - Demo: `demo/real-demo.mp4`, 57 seconds, recorded on the live Sprite with waits sped up
-- Longer version with animated intro: script in `demo/GROK.md`
+- Stills for the post: `demo/grok/` (made with Grok) and `demo/01` to `06` (the real app)
+- Optional animated clips: script in `demo/GROK.md`
 
 ## Post
 
@@ -29,4 +30,5 @@ Form: https://docs.google.com/forms/d/e/1FAIpQLSfyfa0GMCBakU0rt54H54aFKYaVroS7R0
 - [x] Care label shows all three connectors
 - [ ] One real voice conversation, start to finish
 - [ ] Repo is public
-- [ ] Video recorded and posted, tagging @flydotio
+- [x] Video recorded
+- [ ] Video posted, tagging @flydotio

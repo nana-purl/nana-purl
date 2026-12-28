@@ -12,6 +12,7 @@ MODEL="${NANA_MODEL:-}"
 ALLOW_PAID="${ALLOW_PAID:-0}"
 BRAIN_DAILY="${BRAIN_DAILY:-45}"     # use 900 once your OpenRouter account has bought $10 of credit
 VOICE_DAILY="${VOICE_DAILY:-150}"
+LANGUAGE="${NANA_LANGUAGE:-en}"       # what she listens for; "multi" for a mix of languages
 SPEND_LIMIT="${SPEND_LIMIT:-}"       # US dollars a month; 5 if none is set yet
 APP=/home/sprite/nana-purl
 cd "$(dirname "$0")/.."
@@ -32,7 +33,7 @@ tar -czf "$BUNDLE/nana.tgz" package.json src public scripts
 
 echo "Starting the service"
 "$FLY" sprites services register -o "$ORG" -s "$SPRITE" http --port 8080 --cwd "$APP" \
-  -e "NANA_PUBLIC=$PUBLIC" -e "NANA_MODEL=$MODEL" \
+  -e "NANA_PUBLIC=$PUBLIC" -e "NANA_MODEL=$MODEL" -e "NANA_LANGUAGE=$LANGUAGE" \
   -e "NANA_ALLOW_PAID=$ALLOW_PAID" -e "NANA_BRAIN_DAILY=$BRAIN_DAILY" -e "NANA_VOICE_DAILY=$VOICE_DAILY" -- sh -lc 'exec node src/server.js'
 "$FLY" sprites services restart -o "$ORG" -s "$SPRITE" http --yes
 

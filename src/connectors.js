@@ -14,6 +14,8 @@ const allowed = asked.filter((m) => PAID_OK || isFree(m)).slice(0, 3);
 const MODELS = allowed.length ? allowed : FREE;
 if (allowed.length < asked.length) console.warn('[models] ignoring some of NANA_MODEL: at most three, and paid models need NANA_ALLOW_PAID=1');
 const VOICE = process.env.NANA_VOICE ?? 'aura-2-athena-en';
+// Fixed on purpose: automatic detection took accented English for Turkish. 'multi' hears a mix of languages.
+const LANGUAGE = process.env.NANA_LANGUAGE ?? 'en';
 const INDEX = process.env.NANA_PINECONE_INDEX ?? 'nana-purl';
 
 export class ConnectorError extends Error {
@@ -162,7 +164,7 @@ async function viaClaude(provider, messages, tools, last) {
 // --- Ears and voice: Deepgram ---
 
 export async function listen(audio, type) {
-  const res = await call('deepgram', '/v1/listen?model=nova-3&smart_format=true&detect_language=true', { body: audio, headers: { 'content-type': type } });
+  const res = await call('deepgram', `/v1/listen?model=nova-3&smart_format=true&language=${encodeURIComponent(LANGUAGE)}`, { body: audio, headers: { 'content-type': type } });
   const data = await res.json();
   return { text: data.results?.channels?.[0]?.alternatives?.[0]?.transcript?.trim() ?? '', seconds: Number(data.metadata?.duration) || 0 };
 }

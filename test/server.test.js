@@ -73,6 +73,7 @@ test('finds the chat path when the connector wants a prefix', async (t) => {
 test('hears and speaks through Deepgram, only her own words', async (t) => {
   const { gateway, nana } = await rig(t, { brain: () => ({ content: 'Hello.' }) });
   assert.match((await nana.api('POST', '/listen', Buffer.from('x'), { 'content-type': 'audio/webm;codecs=opus' })).json.text, /Priya/);
+  assert.equal(gateway.calls[0].query.get('language'), 'en'); assert.equal(gateway.calls[0].query.get('detect_language'), null);
   assert.equal((await nana.api('POST', '/listen', Buffer.from('x'), { 'content-type': 'text/plain' })).status, 415);
   const { json } = await nana.api('POST', '/talk', { text: 'hi' });
   const [you, her] = json.messages;

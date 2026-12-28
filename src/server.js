@@ -3,6 +3,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Meter, LimitError, visitor } from './limits.js';
 import { Store, SWEATER_ID, newId } from './store.js';
 import * as net from './connectors.js';
 import * as nana from './agent.js';
@@ -14,8 +15,6 @@ const PORT = Number(process.env.PORT ?? 8080);
 // Private (default): one sweater, guarded by the Sprite's own sign-in.
 // Public: every visitor gets their own sweater, with daily limits.
 const PUBLIC = process.env.NANA_PUBLIC === '1';
-const PER_SWEATER = Number(process.env.NANA_DAILY_PER_SWEATER ?? 40);
-const PER_DAY = Number(process.env.NANA_DAILY_TOTAL ?? 600);
 
 const store = new Store(join(DATA, 'sweaters'));
 const tickToken = randomBytes(24).toString('hex');
@@ -30,18 +29,36 @@ const HEADERS = {
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-let meter = { day: '', total: 0, each: new Map() };
-function spend(id) {
-  if (!PUBLIC) return;
-  const day = new Date().toISOString().slice(0, 10);
-  if (meter.day !== day) meter = { day, total: 0, each: new Map() };
-  const mine = meter.each.get(id) ?? 0;
-  if (mine >= PER_SWEATER) throw new HttpError(429, "Nana's hooves are sore. You have used today's chats; come back tomorrow.");
-  if (meter.total >= PER_DAY) throw new HttpError(429, 'Nana has run out of wool for today. Come back tomorrow.');
-  meter.total++; meter.each.set(id, mine + 1);
+const count = (name, fallback) => { const n = Number(process.env[name] || fallback); if (!(n >= 0)) throw new Error(`${name} must be a number`); return n; };
+// OpenRouter allows 50 free calls a day, or 1000 once the account has bought $10 of credit, and 20 a minute.
+const BRAIN_DAILY = count('NANA_BRAIN_DAILY', 45);
+// One voice unit is about 15 seconds heard or 200 characters spoken.
+const VOICE_DAILY = count('NANA_VOICE_DAILY', 150);
+const MAX_SWEATERS = count('NANA_MAX_SWEATERS', 2000);
+const share = (day, least, most) => (PUBLIC ? Math.min(most, Math.max(least, Math.floor(day / 4))) : undefined);
+
+await mkdir(DATA, { recursive: true });
+const meter = new Meter(join(DATA, 'meter.json'), {
+  brain: { day: BRAIN_DAILY, each: share(BRAIN_DAILY, 12, 60), minute: 15, eachMinute: PUBLIC ? 8 : undefined },
+  voice: { day: VOICE_DAILY, each: share(VOICE_DAILY, 10, 40), minute: 20, eachMinute: PUBLIC ? 8 : undefined },
+  sweater: { day: 300, each: PUBLIC ? 10 : undefined },
+});
+const SORRY = {
+  voice: { you: 'You have used up her voice for today. You can still type.', everyone: 'Her voice is gone for today. You can still type.' },
+  sweater: { you: 'That is enough new sweaters for one day.', everyone: 'Nana has run out of wool for new sweaters today. Come back tomorrow.' },
+};
+const sorry = (e) => SORRY[e.kind]?.[e.scope] ?? 'Slow down, dear. Give an old sheep a minute.';
+
+// Nobody can fill the disk by throwing away cookies.
+async function claim(id, who) {
+  if (!PUBLIC || await store.has(id)) return;
+  if ((await store.ids()).length >= MAX_SWEATERS) throw new HttpError(503, 'Nana has no wool left for new sweaters.');
+  meter.take('sweater', who);
 }
 
 async function readBody(req, max) {
+  // Refuse before reading, so the browser sees the message and not a dropped connection.
+  if (Number(req.headers['content-length']) > max) throw new HttpError(413, 'That is too much wool at once.');
   const chunks = []; let size = 0;
   for await (const c of req) {
     if ((size += c.length) > max) throw new HttpError(413, 'That is too much wool at once.');
@@ -85,7 +102,10 @@ async function api(req, res, path) {
 
   // A custom header cannot be sent cross-site without a preflight, which we never grant.
   if (req.method !== 'GET' && req.headers['x-nana'] !== '1') throw new HttpError(403, 'Missing header.');
+  const who = PUBLIC ? visitor(req) : 'me';
+  if (PUBLIC) meter.knock(who, 120);
   const id = whose(req, res);
+  const slowly = (fn) => meter.busy(who, { each: 3, all: 12 }, fn);
 
   if (path === '/api/sweater' && req.method === 'GET') {
     const s = await store.read(id);
@@ -96,21 +116,25 @@ async function api(req, res, path) {
     const { text, tz } = await readJson(req);
     if (typeof text !== 'string' || !text.trim()) throw new HttpError(400, 'Say something, dear.');
     if (text.length > 2000) throw new HttpError(413, 'Shorter, dear. Two thousand characters at most.');
-    spend(id);
-    return send(200, await store.update(id, async (s) => {
+    await claim(id, who);
+    return send(200, await slowly(() => store.update(id, async (s) => {
       setZone(s, tz); s.lastSeen = new Date().toISOString();
-      await nana.talk(s, text.trim());
+      await nana.talk(s, text.trim(), () => meter.take('brain', who));
       return view(s);
-    }));
+    })));
   }
   if (path === '/api/listen' && req.method === 'POST') {
     const type = String(req.headers['content-type'] ?? '');
     if (!/^audio\/[\w.+-]+/.test(type)) throw new HttpError(415, 'That is not audio.');
-    const audio = await readBody(req, 6e6);
-    spend(id);
-    return send(200, { text: await net.listen(audio, type) });
+    const audio = await readBody(req, 1.2e6); // The page records one minute at most.
+    meter.take('voice', who);
+    const { text, seconds } = await slowly(() => net.listen(audio, type));
+    const more = Math.ceil(seconds / 15) - 1;
+    if (more > 0) meter.add('voice', who, more);
+    return send(200, { text });
   }
   if (path === '/api/sample' && req.method === 'POST') {
+    await claim(id, who);
     return send(200, await store.update(id, async (s) => {
       if (s.patches.length) throw new HttpError(409, 'There is already a sweater here.');
       setZone(s, (await readJson(req)).tz);
@@ -118,6 +142,7 @@ async function api(req, res, path) {
     }));
   }
   if (path === '/api/sweater' && req.method === 'DELETE') {
+    if (!(await store.has(id))) return send(200, await view(await store.read(id)));
     await store.update(id, async (s) => {
       await net.forget(id, s.patches.filter((p) => p.indexed).map((p) => p.id)).catch((e) => console.warn('[forget]', e.message));
       s.patches = []; s.messages = []; s.sample = false;
@@ -131,8 +156,8 @@ async function api(req, res, path) {
     if (!voices.has(key)) {
       const m = (await store.read(id)).messages.find((x) => x.id === speech[1] && x.role === 'nana');
       if (!m) throw new HttpError(404, 'She never said that.');
-      spend(id);
-      const audio = await net.speak(m.text);
+      meter.take('voice', who, { n: Math.ceil(Math.min(m.text.length, net.SPOKEN) / 200) });
+      const audio = await slowly(() => net.speak(m.text));
       voices.set(key, audio);
       if (voices.size > 60) voices.delete(voices.keys().next().value);
     }
@@ -141,6 +166,7 @@ async function api(req, res, path) {
   }
   const one = /^\/api\/patches\/([a-z0-9]{10})(\/done)?$/.exec(path);
   if (one && (one[2] ? req.method === 'POST' : req.method === 'DELETE')) {
+    if (!(await store.has(id))) throw new HttpError(404, 'That patch is gone.');
     return send(200, await store.update(id, async (s) => {
       const p = s.patches.find((x) => x.id === one[1]);
       if (!p) throw new HttpError(404, 'That patch is gone.');
@@ -160,7 +186,11 @@ async function tick() {
     try {
       await store.update(id, async (s) => {
         done.moths += nana.noticeMoths(s);
-        if (brain && nana.wantsLetter(s)) { spend(id); if (await nana.morningLetter(s)) done.letters++; }
+        if (brain && nana.wantsLetter(s)) {
+          // Letters may only use a little of the day, however many visitors there were.
+          try { meter.take('brain', 'letters', { each: 5 }); } catch (e) { if (e instanceof LimitError) return; throw e; }
+          if (await nana.morningLetter(s)) done.letters++;
+        }
       });
     } catch (e) { done.errors++; console.warn('[tick]', id.slice(0, 6), e.message); }
   }
@@ -179,16 +209,17 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': TYPES[extname(file)], 'cache-control': 'no-cache' });
     res.end(body);
   } catch (e) {
-    const status = e.status >= 400 && e.status < 500 && e instanceof HttpError ? e.status : e instanceof net.ConnectorError ? 502 : 500;
+    const status = e instanceof LimitError ? 429 : e.status >= 400 && e.status < 500 && e instanceof HttpError ? e.status : e instanceof net.ConnectorError ? 502 : 500;
     if (status >= 500) console.error('[error]', e instanceof net.ConnectorError ? e.message : e);
     const error = status === 500 ? 'Nana dropped a stitch. Try again.'
-      : status === 502 ? `Nana dropped a stitch: her ${e.provider} connector ${e.status === 'timeout' ? 'took too long' : `failed (${e.status})`}. Try again.` : e.message;
+      : status === 502 ? `Nana dropped a stitch: her ${e.provider} connector ${e.status === 'timeout' ? 'took too long' : `failed (${e.status})`}. Try again.` : e instanceof LimitError ? sorry(e) : e.message;
     if (res.headersSent) return res.destroy();
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error }));
   }
 });
 
-await mkdir(DATA, { recursive: true });
+// Do not let slow or idle connections pile up.
+server.headersTimeout = 10e3; server.requestTimeout = 30e3; server.maxConnections = 300;
 await writeFile(join(DATA, '.tick-token'), tickToken, { mode: 0o600 });
 server.listen(PORT, '0.0.0.0', () => console.log(`Nana Purl is knitting on http://localhost:${server.address().port} (${PUBLIC ? 'public' : 'private'})`));

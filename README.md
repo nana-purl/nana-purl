@@ -24,7 +24,7 @@ Nana is an elderly sheep who knits from her own wool. Tell her things, by voice 
 | Sleep and wake | The page never polls, so the Sprite can sleep between visits |
 | Durable disk | One JSON file per sweater |
 
-Only a brain is needed for the full agent: Claude (linked billing or API key) or OpenRouter. If both are connected she uses OpenRouter. Without Deepgram she is text-only, and without Pinecone she searches by keyword. With no connectors she is an honest, sleepy notebook. The care label under the sweater shows what is connected.
+Only a brain is needed for the full agent: OpenRouter (free models by default) or Claude. If both are connected she uses OpenRouter. Without Deepgram she is text-only, and without Pinecone she searches by keyword. With no connectors she is an honest, sleepy notebook. The care label under the sweater shows what is connected.
 
 ## Run it on a Sprite
 
@@ -36,9 +36,26 @@ ORG=my-org TZ_NAME=Asia/Kolkata ./scripts/deploy.sh            # private, just f
 ORG=my-org PUBLIC=1 SPRITE=nana-demo ./scripts/deploy.sh       # public demo
 ```
 
-Then, in the Fly.io dashboard, open **Sprites → Connectors → Add connector**. Add Claude (or OpenRouter, if your organization is offered it), Deepgram and Pinecone, and give each one access to the name prefix `nana-`. Nana notices new connectors within a minute.
+Then, in the Fly.io dashboard, open **Sprites → Connectors → Add connector**, and give each connector access to the name prefix `nana-`. Nana notices new ones within a minute.
 
-In public mode every visitor gets a separate sweater, tied to a cookie, with daily limits (`NANA_DAILY_PER_SWEATER`, `NANA_DAILY_TOTAL`). The limits reset when the server restarts, so also set a cap at your providers.
+- **OpenRouter:** if it is not in the list, add a **Custom API** named `openrouter` with base URL `https://openrouter.ai/api/v1` and your key as a Bearer `Authorization` header.
+- **Deepgram** and **Pinecone:** paste a key from each.
+
+## Keeping strangers from draining it
+
+| Guard | Default |
+| - | - |
+| Free models only, plus a $0 price ceiling on every OpenRouter request | on; `ALLOW_PAID=1` turns it off |
+| Model calls a day, all visitors together | 45 (`BRAIN_DAILY`) |
+| Voice a day, in units of 15 seconds heard or 200 characters spoken | 150 (`VOICE_DAILY`) |
+| One visitor's share in public mode | a quarter of the day, 60 calls at most |
+| Bursts | 15 model calls a minute, 8 per visitor |
+| New sweaters | 10 per visitor a day, 2,000 in all |
+| Fly.io spend | the Sprite stops at $5 a month (`SPEND_LIMIT`) |
+
+Budgets count provider calls, not chats, and are kept on disk, so restarts do not reset them. Visitors are told apart by the address Fly's edge reports, so clearing cookies does not help. Addresses are only kept as a hash with a salt that changes daily. When a budget runs out, Nana dozes off and keeps working as a simple notebook.
+
+OpenRouter allows 50 free calls a day, or 1,000 once the account has bought $10 of credit; use `BRAIN_DAILY=900` then. Free providers may keep or train on what is sent to them, so do not tell a public or free Nana secrets. Set a credit limit on the provider keys too. To close a public demo at once: `fly sprites config update nana-demo -o my-org --url-auth sprite`.
 
 ## Run it on a laptop
 
@@ -53,6 +70,7 @@ Node 20 or later. There are no dependencies to install.
 
 - `src/agent.js`: Nana's prompt, tools and loop
 - `src/connectors.js`: every call that leaves the Sprite
+- `src/limits.js`: budgets and flood guards
 - `src/server.js`, `src/store.js`: HTTP API and storage
 - `public/loom.js`: turns memories into a grid of stitches and paints them
 - `public/yarn.js`: yarn, motifs and moth arithmetic

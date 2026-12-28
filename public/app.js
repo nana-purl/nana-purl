@@ -269,7 +269,7 @@ $('mic').onclick = async () => {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch { return oops(new Error('Nana needs your microphone. Allow it in the browser, or type instead.')); }
-  const bits = []; rec = new MediaRecorder(stream);
+  const bits = []; rec = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
   rec.ondataavailable = (e) => bits.push(e.data);
   const limit = setTimeout(() => rec?.stop(), 60e3);
   rec.onstop = async () => {

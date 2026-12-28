@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { fakeGateway, toolCall } from './fake-gateway.js';
@@ -79,13 +81,82 @@ test('hears and speaks through Deepgram, only her own words', async (t) => {
   assert.equal((await nana.api('GET', `/speak/${you.id}`)).status, 404);
 });
 
-test('public visitors get separate sweaters and a daily limit', async (t) => {
-  const { nana } = await rig(t, { providers: ['openrouter'], brain: () => ({ content: 'Hello.' }) }, { NANA_PUBLIC: '1', NANA_DAILY_PER_SWEATER: '2' });
-  await nana.api('POST', '/talk', { text: 'one' }); await nana.api('POST', '/talk', { text: 'two' });
-  assert.equal((await nana.api('POST', '/talk', { text: 'three' })).status, 429);
-  assert.equal((await nana.api('GET', '/sweater')).json.messages.length, 4);
+const hello = { providers: ['openrouter'], brain: () => ({ content: 'Hello.' }) };
+const from = (ip) => ({ 'fly-client-ip': ip });
+
+test('a visitor limit survives new cookies, forged addresses and a restart', async (t) => {
+  const { gateway, nana } = await rig(t, hello, { NANA_PUBLIC: '1', NANA_BRAIN_DAILY: '40' });
+  await nana.api('POST', '/talk', { text: 'one' }, from('9.9.9.9'));
   nana.forgetCookie();
-  assert.equal((await nana.api('GET', '/sweater')).json.messages.length, 0);
+  assert.equal((await nana.api('GET', '/sweater')).json.messages.length, 0, 'separate sweaters');
+  writeFileSync(join(nana.data, 'meter.json'), JSON.stringify((() => {
+    const m = JSON.parse(readFileSync(join(nana.data, 'meter.json'), 'utf8'));
+    assert.ok(!JSON.stringify(m).includes('9.9.9.9'), 'no address on disk');
+    for (const k in m.used) if (k.startsWith('brain')) m.used[k] = 12; // twelve calls, the visitor's whole share
+    return m;
+  })()));
+  const again = await startNana({ NANA_GATEWAY_URL: gateway.url, NANA_PUBLIC: '1', NANA_BRAIN_DAILY: '40', NANA_DATA: nana.data });
+  t.after(again.stop);
+  const r = await again.api('POST', '/talk', { text: 'I like tea' }, { ...from('9.9.9.9'), 'x-forwarded-for': '1.2.3.4' });
+  assert.equal(r.status, 200); assert.match(r.json.messages.at(-1).text, /worn me out/); assert.equal(r.json.patches.length, 1);
+  assert.equal(gateway.calls.length, 1, 'no model call past the limit');
+  again.forgetCookie();
+  assert.equal((await again.api('POST', '/talk', { text: 'hi' }, from('8.8.8.8'))).json.messages.at(-1).text, 'Hello.');
+});
+
+test('the whole day has a budget, counted in model calls', async (t) => {
+  const { gateway, nana } = await rig(t, { providers: ['openrouter'], brain: (j) => lastIsTool(j) ? { content: 'Ok.' } : toolCall('knit', { title: 'a', text: 'b', kind: 'memory', motif }) }, { NANA_BRAIN_DAILY: '3' });
+  assert.equal((await nana.api('POST', '/talk', { text: 'one' })).json.messages.at(-1).text, 'Ok.');
+  const r = await nana.api('POST', '/talk', { text: 'two' });
+  assert.match(r.json.messages.at(-1).text, /hooves gave out/); assert.equal(r.json.patches.length, 2);
+  assert.match((await nana.api('POST', '/talk', { text: 'three' })).json.messages.at(-1).text, /until tomorrow/);
+  assert.equal(gateway.calls.length, 3);
+});
+
+test('bursts are slowed down', async (t) => {
+  const { gateway, nana } = await rig(t, hello, { NANA_PUBLIC: '1', NANA_BRAIN_DAILY: '900' });
+  const seen = []; for (let i = 0; i < 9; i++) seen.push((await nana.api('POST', '/talk', { text: 'hi' }, from('9.9.9.9'))).status);
+  assert.deepEqual(seen, [...Array(8).fill(200), 429]); assert.equal(gateway.calls.length, 8);
+  let last; for (let i = 0; i < 125; i++) last = (await nana.api('GET', '/sweater', null, from('7.7.7.7'))).status;
+  assert.equal(last, 429);
+});
+
+test('long recordings use up the voice budget, and big ones are refused', async (t) => {
+  const { gateway, nana } = await rig(t, { ...hello, seconds: 600, providers: ['openrouter', 'deepgram'] }, { NANA_PUBLIC: '1' });
+  const hear = (b) => nana.api('POST', '/listen', b, { 'content-type': 'audio/webm' });
+  assert.equal((await hear(Buffer.alloc(1.3e6))).status, 413);
+  assert.equal((await hear(Buffer.from('x'))).status, 200);
+  assert.equal((await hear(Buffer.from('x'))).status, 429);
+  assert.equal(gateway.calls.length, 1);
+});
+
+test('throwaway cookies cannot fill the disk', async (t) => {
+  const { nana } = await rig(t, hello, { NANA_PUBLIC: '1' });
+  let last; for (let i = 0; i < 11; i++) { nana.forgetCookie(); last = await nana.api('POST', '/sample', {}); }
+  assert.equal(last.status, 429); assert.equal(readdirSync(join(nana.data, 'sweaters')).length, 10);
+  nana.forgetCookie();
+  assert.equal((await nana.api('DELETE', '/patches/aaaaaaaaaa')).status, 404);
+  assert.equal(readdirSync(join(nana.data, 'sweaters')).length, 10);
+});
+
+test('only free models, unless paid ones are allowed on purpose', async (t) => {
+  const ask = async (env, gw = hello) => { const { gateway, nana } = await rig(t, gw, env); const r = await nana.api('POST', '/talk', { text: 'hi' }); return { json: gateway.calls[0]?.json, r }; };
+  const [custom, sneaky, paid, claude] = await Promise.all([
+    ask({}, { ...hello, custom: true }), ask({ NANA_MODEL: 'anthropic/claude-opus-5.6' }),
+    ask({ NANA_MODEL: 'anthropic/claude-sonnet-5.6', NANA_ALLOW_PAID: '1' }), ask({ NANA_PUBLIC: '1' }, { ...hello, providers: ['claude'] }),
+  ]);
+  for (const { json } of [custom, sneaky]) {
+    assert.ok(json.models.length && json.models.every((m) => /:free$|^openrouter\/free$/.test(m)));
+    assert.deepEqual(json.provider.max_price, { prompt: 0, completion: 0 });
+  }
+  assert.deepEqual(paid.json.models, ['anthropic/claude-sonnet-5.6']);
+  assert.equal(claude.json, undefined); assert.equal(claude.r.json.care.brain, null);
+});
+
+test('when OpenRouter says it has had enough, she naps instead of failing', async (t) => {
+  const { nana } = await rig(t, { providers: ['openrouter'], brain: () => ({ status: 429 }) });
+  const r = await nana.api('POST', '/talk', { text: 'I like tea' });
+  assert.equal(r.status, 200); assert.match(r.json.messages.at(-1).text, /at once/); assert.equal(r.json.patches.length, 1);
 });
 
 test('works as a notebook with no connectors, and guards its doors', async (t) => {
@@ -130,7 +201,7 @@ test('Claude is made to answer on the last step, and a cut-off tool call is neve
     : j.messages.at(-1).content === 'cut' ? { stop_reason: 'max_tokens', content: [{ type: 'tool_use', id: 'x', name: 'knit', input: { title: 'Half' } }] }
     : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'r', name: 'recall', input: { query: 'x' } }] } });
   const r = await nana.api('POST', '/talk', { text: 'loop' });
-  assert.equal(r.status, 200); assert.equal(gateway.calls.length, 6);
+  assert.equal(r.status, 200); assert.equal(gateway.calls.length, 4);
   const cut = await nana.api('POST', '/talk', { text: 'cut' });
   assert.equal(cut.status, 502); assert.equal((await nana.api('GET', '/sweater')).json?.patches?.length ?? 0, 0);
 });

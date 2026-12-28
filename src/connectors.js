@@ -3,7 +3,15 @@
 // The Sprite itself never sees a key.
 
 const GATEWAY = process.env.NANA_GATEWAY_URL ?? 'http://sprite.internal/v1/gateway';
-const MODEL = process.env.NANA_MODEL ?? 'anthropic/claude-sonnet-5.6';
+// Free models only, unless someone deliberately says otherwise. The last one is OpenRouter's own pick of what is free now.
+const FREE = ['z-ai/glm-5.3:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'];
+const PAID_OK = process.env.NANA_ALLOW_PAID === '1';
+const PUBLIC = process.env.NANA_PUBLIC === '1';
+const isFree = (m) => m.endsWith(':free') || m === 'openrouter/free';
+const asked = (process.env.NANA_MODEL ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+const allowed = asked.filter((m) => PAID_OK || isFree(m)).slice(0, 3);
+const MODELS = allowed.length ? allowed : FREE;
+if (allowed.length < asked.length) console.warn('[models] ignoring some of NANA_MODEL: at most three, and paid models need NANA_ALLOW_PAID=1');
 const VOICE = process.env.NANA_VOICE ?? 'aura-2-athena-en';
 const INDEX = process.env.NANA_PINECONE_INDEX ?? 'nana-purl';
 
@@ -25,9 +33,11 @@ export async function discover({ fresh = false } = {}) {
     if (res.ok) {
       const { connections = [] } = await res.json();
       for (const c of connections) {
-        if (!c.provider || map[c.provider]) continue;
+        // OpenRouter usually arrives as a Custom API connector pointed at openrouter.ai.
+        const provider = c.provider === 'custom_api' && /openrouter/i.test(JSON.stringify(c)) ? 'openrouter' : c.provider;
+        if (!provider || map[provider]) continue;
         const base = c.gateway_base_url ?? (c.id && `${GATEWAY}/${c.provider}/${c.id}`);
-        if (base) map[c.provider] = { via: 'connector', base: base.replace(/\/+$/, ''), headers: {}, snippet: c.usage_snippet ?? '' };
+        if (base) map[provider] = { via: 'connector', base: base.replace(/\/+$/, ''), headers: {}, snippet: c.usage_snippet ?? '' };
       }
     }
   } catch { /* not on a Sprite */ }
@@ -45,7 +55,7 @@ export async function careLabel() {
   const b = await brain();
   return {
     brain: m[b]?.via ?? null, brainName: b && BRAINS[b], voice: m.deepgram?.via ?? null, memory: m.pinecone?.via ?? null,
-    model: MODEL,
+    model: b === 'openrouter' ? MODELS[0] : claudeModel(),
   };
 }
 
@@ -74,7 +84,8 @@ const MAX_TOKENS = 16000; // Room to think and to draw. Only what is used is bil
 
 export async function brain() {
   const m = await discover();
-  return Object.keys(BRAINS).find((p) => m[p]) ?? null;
+  // Claude is always paid, so strangers only get it when that was chosen on purpose.
+  return Object.keys(BRAINS).find((p) => m[p] && (p === 'openrouter' || PAID_OK || !PUBLIC)) ?? null;
 }
 
 // Speaks the chat-completions shape to the agent, whichever brain answers.
@@ -91,7 +102,12 @@ async function viaOpenRouter(messages, tools, last) {
   // The connector's own usage snippet is the best evidence of the path it forwards.
   const hinted = openrouter?.snippet.match(/openrouter\/[^/\s"']+(\/[^\s"'\\]*chat\/completions)/)?.[1];
   const paths = chatPath ? [chatPath] : [...new Set([hinted, '/chat/completions', '/v1/chat/completions', '/api/v1/chat/completions'].filter(Boolean))];
-  const json = { model: MODEL, messages: messages.map(({ blocks, ...m }) => m), max_tokens: MAX_TOKENS, ...(tools ? { tools, ...(last ? { tool_choice: 'none' } : {}) } : {}) };
+  const json = {
+    models: MODELS, reasoning: { effort: 'low' },
+    // A second lock: OpenRouter itself refuses any route that costs money.
+    ...(PAID_OK ? {} : { provider: { max_price: { prompt: 0, completion: 0 } } }),
+    messages: messages.map(({ blocks, ...m }) => m), max_tokens: MAX_TOKENS, ...(tools ? { tools, ...(last ? { tool_choice: 'none' } : {}) } : {}),
+  };
   for (const [i, path] of paths.entries()) {
     try {
       const res = await call('openrouter', path, { json, timeout: 90e3 });
@@ -108,7 +124,7 @@ async function viaOpenRouter(messages, tools, last) {
 }
 
 // OpenRouter writes anthropic/claude-sonnet-5.6 where Anthropic writes claude-sonnet-5-6.
-const claudeModel = () => (MODEL.startsWith('anthropic/') ? MODEL.slice(10).replaceAll('.', '-') : 'claude-sonnet-5-6');
+const claudeModel = () => asked.find((m) => m.startsWith('anthropic/'))?.slice(10).replaceAll('.', '-') ?? 'claude-sonnet-5-6';
 
 async function viaClaude(provider, messages, tools, last) {
   const turns = [];
@@ -146,11 +162,12 @@ async function viaClaude(provider, messages, tools, last) {
 export async function listen(audio, type) {
   const res = await call('deepgram', '/v1/listen?model=nova-3&smart_format=true&detect_language=true', { body: audio, headers: { 'content-type': type } });
   const data = await res.json();
-  return data.results?.channels?.[0]?.alternatives?.[0]?.transcript?.trim() ?? '';
+  return { text: data.results?.channels?.[0]?.alternatives?.[0]?.transcript?.trim() ?? '', seconds: Number(data.metadata?.duration) || 0 };
 }
 
+export const SPOKEN = 700; // Characters read aloud at most.
 export async function speak(text) {
-  const res = await call('deepgram', `/v1/speak?model=${encodeURIComponent(VOICE)}&encoding=mp3`, { json: { text: text.slice(0, 1900) } });
+  const res = await call('deepgram', `/v1/speak?model=${encodeURIComponent(VOICE)}&encoding=mp3`, { json: { text: text.slice(0, SPOKEN) } });
   return Buffer.from(await res.arrayBuffer());
 }
 

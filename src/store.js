@@ -1,5 +1,5 @@
 // One JSON file per sweater on the Sprite's durable disk. Writes are atomic and serialised.
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -20,6 +20,10 @@ export class Store {
   async read(id) {
     try { return JSON.parse(await readFile(this.#path(id), 'utf8')); }
     catch (e) { if (e.code === 'ENOENT') return blank(id); throw e; }
+  }
+
+  async has(id) {
+    try { await access(this.#path(id)); return true; } catch { return false; }
   }
 
   // Run fn with exclusive access. State is saved even if fn throws, so stitches

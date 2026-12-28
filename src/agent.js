@@ -1,6 +1,7 @@
 // Nana herself: a tool-using loop whose only memory is the sweater.
 import * as net from './connectors.js';
 import { newId } from './store.js';
+import { LimitError } from './limits.js';
 import { holeCount, normaliseMotif, guessMotif } from '../public/yarn.js';
 
 const KINDS = ['promise', 'memory', 'person', 'joy', 'worry'];
@@ -97,6 +98,7 @@ export function parseDue(due) {
 }
 
 export function knit(s, { title, text, kind, due, motif }) {
+  if (s.patches.length >= 400) throw new Error('the sweater is full');
   const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
   const patch = {
     id: newId().slice(0, 10), title: clip(title, 60) || clip(text, 40), text: clip(text, 600) || clip(title, 60),
@@ -135,7 +137,6 @@ async function useTool(s, name, args, trace) {
   };
   switch (name) {
     case 'knit': {
-      if (s.patches.length >= 400) throw new Error('the sweater is full');
       const p = knit(s, args);
       trace.push({ tool: 'knit', label: p.title, patch: p.id });
       return { ok: true, patch_id: p.id };
@@ -152,16 +153,29 @@ async function useTool(s, name, args, trace) {
   }
 }
 
+const STEPS = 4; // Most model calls one message can cause.
+const tired = (e) => (e instanceof LimitError && e.scope !== 'minute' ? e.scope : e.status === 429 ? 'busy' : null);
+
 // One turn of conversation. Mutates the sweater; the store saves it.
-export async function talk(s, text) {
+// `spend` is called before every model call and throws when the budget is gone.
+export async function talk(s, text, spend = () => {}) {
   if (!(await net.brain())) return napping(s, text);
   const history = s.messages.slice(-16).map((m) => ({ role: m.role === 'nana' ? 'assistant' : 'user', content: m.text }));
   while (history[0]?.role === 'assistant') history.shift();
   const messages = [{ role: 'system', content: systemPrompt(s, Date.now()) }, ...history, { role: 'user', content: text }];
   const trace = [];
   let reply = '';
-  for (let step = 0; step < 6; step++) {
-    const msg = await net.think(messages, TOOLS, { last: step === 5 });
+  for (let step = 0; step < STEPS; step++) {
+    let msg;
+    try { spend(); msg = await net.think(messages, TOOLS, { last: step === STEPS - 1 }); }
+    catch (e) {
+      const why = tired(e);
+      // A limit is not a crash. Fall back to the notebook, or keep what is already knitted.
+      if (!why && !(e instanceof LimitError && trace.length)) throw e;
+      if (!trace.length) return napping(s, text, why);
+      reply = 'I got that far, dear, and then my hooves gave out. What you see is in the sweater.';
+      break;
+    }
     if (msg.content) reply = msg.content;
     if (!msg.tool_calls?.length) break;
     messages.push({ role: 'assistant', content: msg.content ?? null, tool_calls: msg.tool_calls, blocks: msg.blocks });
@@ -179,14 +193,21 @@ export async function talk(s, text) {
 }
 
 // No brain connected: still a usable notebook, and honest about it.
-function napping(s, text) {
+const YAWN = {
+  you: 'You have worn me out for today. I will be sharp again tomorrow.',
+  everyone: 'Everybody wanted a word today, so I am done talking until tomorrow.',
+  busy: 'Too many people are talking to me at once. Try me again in a while.',
+  none: 'Connect my brain and I will do better.',
+};
+function napping(s, text, why = 'none') {
+  if (s.patches.length >= 400 && !/\?\s*$/.test(text)) { say(s, 'you', text); return say(s, 'nana', 'Zzz. This sweater is full, dear.', { napping: true, trace: [] }); }
   say(s, 'you', text);
   if (/\?\s*$/.test(text)) {
     const hits = keywordSearch(s.patches, text);
     return say(s, 'nana', hits.length ? `Zzz. Found this in the sweater: ${hits[0].text}` : 'Zzz. Nothing in the sweater about that.', { napping: true, trace: [{ tool: 'recall', label: `${s.patches.length} patches, via keywords` }] });
   }
   const p = knit(s, { title: text.split(/\s+/).slice(0, 5).join(' '), text, kind: 'memory', motif: guessMotif(text) });
-  return say(s, 'nana', 'Zzz. Knitted it in my sleep. Connect my brain and I will do better.', { napping: true, trace: [{ tool: 'knit', label: p.title, patch: p.id }] });
+  return say(s, 'nana', `Zzz. Knitted it in my sleep. ${YAWN[why]}`, { napping: true, trace: [{ tool: 'knit', label: p.title, patch: p.id }] });
 }
 
 // Moths do not wait for a model: this part is plain arithmetic.

@@ -7,7 +7,12 @@ set -euo pipefail
 SPRITE="${SPRITE:-nana-purl}"
 PUBLIC="${PUBLIC:-0}"
 TZ_NAME="${TZ_NAME:-UTC}"
-MODEL="${NANA_MODEL:-anthropic/claude-sonnet-5.6}"
+# Safety: free models only, a daily call budget, and a hard monthly stop on the Sprite itself.
+MODEL="${NANA_MODEL:-}"
+ALLOW_PAID="${ALLOW_PAID:-0}"
+BRAIN_DAILY="${BRAIN_DAILY:-45}"     # use 900 once your OpenRouter account has bought $10 of credit
+VOICE_DAILY="${VOICE_DAILY:-150}"
+SPEND_LIMIT="${SPEND_LIMIT:-}"       # US dollars a month; 5 if none is set yet
 APP=/home/sprite/nana-purl
 cd "$(dirname "$0")/.."
 FLY="$(command -v fly || command -v flyctl)" || { echo "Install flyctl first: https://fly.io/docs/flyctl/install/" >&2; exit 1; }
@@ -27,8 +32,14 @@ tar -czf "$BUNDLE/nana.tgz" package.json src public scripts
 
 echo "Starting the service"
 "$FLY" sprites services register -o "$ORG" -s "$SPRITE" http --port 8080 --cwd "$APP" \
-  -e "NANA_PUBLIC=$PUBLIC" -e "NANA_MODEL=$MODEL" -- sh -lc 'exec node src/server.js'
+  -e "NANA_PUBLIC=$PUBLIC" -e "NANA_MODEL=$MODEL" \
+  -e "NANA_ALLOW_PAID=$ALLOW_PAID" -e "NANA_BRAIN_DAILY=$BRAIN_DAILY" -e "NANA_VOICE_DAILY=$VOICE_DAILY" -- sh -lc 'exec node src/server.js'
 "$FLY" sprites services restart -o "$ORG" -s "$SPRITE" http --yes
+
+# Set before the URL can become public.
+if [ -n "$SPEND_LIMIT" ] || "$FLY" sprites spend-limit -o "$ORG" "$SPRITE" | grep -qi 'limit:  *none'; then
+  "$FLY" sprites spend-limit set -o "$ORG" "$SPRITE" "${SPEND_LIMIT:-5}"
+fi
 
 # Public has to be asked for. Never quietly open a sweater full of private memories.
 if [ "$PUBLIC" = 1 ]; then "$FLY" sprites config update -o "$ORG" "$SPRITE" --url-auth public

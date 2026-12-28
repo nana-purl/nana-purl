@@ -1,7 +1,7 @@
 // Stand-in for the Sprites connector gateway and the three providers behind it.
 import { createServer } from 'node:http';
 
-export async function fakeGateway({ providers = ['openrouter', 'deepgram', 'pinecone'], brain, openrouterPrefix = '', port = 0 } = {}) {
+export async function fakeGateway({ custom = false, seconds = 4, providers = ['openrouter', 'deepgram', 'pinecone'], brain, openrouterPrefix = '', port = 0 } = {}) {
   const calls = []; const index = { exists: false, docs: new Map() };
   const server = createServer(async (req, res) => {
     const chunks = []; for await (const c of req) chunks.push(c);
@@ -9,7 +9,7 @@ export async function fakeGateway({ providers = ['openrouter', 'deepgram', 'pine
     const url = new URL(req.url, 'http://x');
     const send = (s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
     const base = `http://127.0.0.1:${server.address().port}`;
-    if (url.pathname === '/list') return send(200, { connections: providers.map((p) => ({ provider: p, id: `conn_${p}`, gateway_base_url: `${base}/${p}/conn_${p}` })) });
+    if (url.pathname === '/list') return send(200, { connections: providers.map((p) => ({ provider: custom && p === 'openrouter' ? 'custom_api' : p, provider_account_name: p, id: `conn_${p}`, gateway_base_url: `${base}/${p}/conn_${p}` })) });
     const m = /^\/(\w+)\/conn_\w+(\/.*)$/.exec(url.pathname);
     if (!m) return send(404, { error: 'no route' });
     const [, provider, path] = m;
@@ -22,7 +22,7 @@ export async function fakeGateway({ providers = ['openrouter', 'deepgram', 'pine
     }
     if (provider === 'claude' || provider === 'anthropic') return path === '/v1/messages' ? send(200, brain(json, calls)) : send(404, { error: 'no route' });
     if (provider === 'deepgram') {
-      if (path === '/v1/listen') return send(200, { results: { channels: [{ alternatives: [{ transcript: 'I promised to call Priya tomorrow.' }] }] } });
+      if (path === '/v1/listen') return send(200, { metadata: { duration: seconds }, results: { channels: [{ alternatives: [{ transcript: 'I promised to call Priya tomorrow.' }] }] } });
       if (path === '/v1/speak') { res.writeHead(200, { 'content-type': 'audio/mpeg' }); return res.end(Buffer.from('ID3fake')); }
     }
     if (provider === 'pinecone') {

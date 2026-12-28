@@ -7,16 +7,11 @@ Form: https://docs.google.com/forms/d/e/1FAIpQLSfyfa0GMCBakU0rt54H54aFKYaVroS7R0
 
 > Nana Purl is a personal agent who remembers your life by knitting it into one horrible, ever-growing Christmas sweater. Every memory is a patch she designs stitch by stitch, and if you break a promise, moths eat holes in it until you do it. She runs on a Fly.io Sprite, with OpenRouter, Deepgram and Pinecone connectors.
 
-## Demo video, about 60 seconds
+## Links
 
-1. **0:00** Sweater full screen, lights on. Honk the nose. "This is my personal agent. She's a sheep."
-2. **0:06** Tap Talk: "I promised Sam I'd send the photos by tomorrow evening." Let the needles knit the whole patch without cutting.
-3. **0:22** Point at the moths. "I never called the dentist." Open the patch and show the holes.
-4. **0:32** Tell her "I finally called the dentist." The holes get darned.
-5. **0:42** Ask something in different words from the original memory, such as "what can't Priya eat?" Show the "via Pinecone" line.
-6. **0:52** Care label: "Three connectors, and no keys on the machine." End on the sweater and the URL.
-
-Record it against the live Sprite, with real replies.
+- Live: https://nana-purl-kg7o.sprites.app (click "Try on a sample sweater" to see the moths)
+- Demo: `demo/real-demo.mp4`, 48 seconds, recorded on the live Sprite with waits sped up
+- Longer version with animated intro: script in `demo/GROK.md`
 
 ## Post
 
@@ -25,11 +20,13 @@ Record it against the live Sprite, with real replies.
 > Break a promise and moths eat it.
 >
 > Runs on a @flydotio Sprite. Brain, voice and memory all go through connectors, so there are no keys on the machine. #hackmas
+>
+> Try her: https://nana-purl-kg7o.sprites.app
 
 ## Before submitting
 
-- [ ] Live URL works in a private window
-- [ ] Care label shows all three connectors
+- [x] Live URL works for a fresh visitor
+- [x] Care label shows all three connectors
 - [ ] One real voice conversation, start to finish
 - [ ] Repo is public
 - [ ] Video recorded and posted, tagging @flydotio

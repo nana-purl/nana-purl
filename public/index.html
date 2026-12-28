@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nana Purl</title>
+<meta name="description" content="A personal agent that remembers your life by knitting it into one horrible sweater.">
+<link rel="icon" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500;600;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <section class="rack" aria-label="Your sweater">
+    <h1 class="sr">Nana Purl</h1>
+    <div id="sweater">
+      <canvas id="cloth" aria-hidden="true"></canvas>
+      <canvas id="fuss" aria-hidden="true"></canvas>
+      <button id="nose" aria-label="Honk the reindeer's nose"></button>
+    </div>
+    <div class="under">
+      <div class="switches">
+        <button id="lights" aria-pressed="true">Lights</button>
+        <button id="save">Save picture</button>
+        <button id="wipe">Unravel it all</button>
+      </div>
+      <dl id="care" aria-label="Care label"></dl>
+    </div>
+    <section id="book" aria-label="Pattern book" hidden>
+      <h2>Pattern book</h2>
+      <ul id="patterns"></ul>
+    </section>
+  </section>
+
+  <section class="nana" aria-label="Talk to Nana">
+    <header>
+      <svg id="sheep" viewBox="0 0 120 112" aria-hidden="true">
+        <g fill="#fff6e6" stroke="#2a2033" stroke-width="3"><circle cx="34" cy="38" r="19"/><circle cx="86" cy="38" r="19"/><circle cx="60" cy="25" r="22"/><circle cx="22" cy="62" r="17"/><circle cx="98" cy="62" r="17"/><circle cx="33" cy="86" r="17"/><circle cx="87" cy="86" r="17"/></g>
+        <circle cx="60" cy="50" r="33" fill="#fff6e6"/>
+        <g fill="#5b4457" stroke="#2a2033" stroke-width="3"><path d="M32 52 Q12 48 10 62 Q22 70 35 62Z"/><path d="M88 52 Q108 48 110 62 Q98 70 85 62Z"/><path d="M60 34 C82 34 86 52 82 70 C79 88 72 100 60 100 C48 100 41 88 38 70 C34 52 38 34 60 34Z"/></g>
+        <path d="M42 36 Q50 26 60 33 Q70 26 78 36 Q70 44 60 40 Q50 44 42 36Z" fill="#fff6e6" stroke="#2a2033" stroke-width="3"/>
+        <g class="eyes" fill="#fff"><circle cx="49" cy="58" r="8"/><circle cx="71" cy="58" r="8"/><g fill="#2a2033"><circle cx="50" cy="60" r="3.4"/><circle cx="70" cy="60" r="3.4"/></g></g>
+        <g fill="none" stroke="#ffc72c" stroke-width="3"><circle cx="49" cy="58" r="10.5"/><circle cx="71" cy="58" r="10.5"/><path d="M38.5 56 L30 52 M81.5 56 L90 52"/></g>
+        <path d="M55 79 Q60 83 65 79" fill="none" stroke="#2a2033" stroke-width="3" stroke-linecap="round"/>
+        <ellipse id="mouth" cx="60" cy="88" rx="7" ry="2" fill="#ff6fae" stroke="#2a2033" stroke-width="2"/>
+      </svg>
+      <div>
+        <h2>Nana Purl</h2>
+        <p id="mood">Counting stitches</p>
+      </div>
+      <button id="voice" aria-pressed="false">Voice off</button>
+    </header>
+    <div id="log" role="log" aria-live="polite" tabindex="0" aria-label="Conversation"></div>
+    <div id="starters"></div>
+    <p id="oops" role="alert" hidden></p>
+    <form id="say">
+      <label class="sr" for="text">Tell Nana something</label>
+      <textarea id="text" rows="2" maxlength="2000" placeholder="I promised to call Mum on Sunday"></textarea>
+      <div class="go">
+        <button type="button" id="mic">Talk</button>
+        <button type="submit" id="send">Tell Nana</button>
+      </div>
+    </form>
+  </section>
+</main>
+
+<dialog id="card" aria-labelledby="card-title">
+  <canvas id="card-patch" aria-hidden="true"></canvas>
+  <div>
+    <h2 id="card-title"></h2>
+    <p id="card-text"></p>
+    <p id="card-when"></p>
+    <div class="row">
+      <button id="card-done">Done, darn it</button>
+      <button id="card-unravel">Unravel</button>
+      <button id="card-close">Close</button>
+    </div>
+  </div>
+</dialog>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

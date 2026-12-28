@@ -3,8 +3,9 @@
 // The Sprite itself never sees a key.
 
 const GATEWAY = process.env.NANA_GATEWAY_URL ?? 'http://sprite.internal/v1/gateway';
-// Free models only, unless someone deliberately says otherwise. The last one is OpenRouter's own pick of what is free now.
-const FREE = ['z-ai/glm-5.3:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'openrouter/free'];
+// Free models only, unless someone deliberately says otherwise. Chosen by talking to them on 28 December 2026;
+// OpenRouter moves down the list when one is overloaded, which with free models is often.
+const FREE = ['particle-ai/particle-1:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free'];
 const PAID_OK = process.env.NANA_ALLOW_PAID === '1';
 const PUBLIC = process.env.NANA_PUBLIC === '1';
 const isFree = (m) => m.endsWith(':free') || m === 'openrouter/free';
@@ -117,7 +118,8 @@ async function viaOpenRouter(messages, tools, last) {
       chatPath = path;
       return msg;
     } catch (e) {
-      if (e.status === 404 && i < paths.length - 1) continue;
+      // A 404 from a model's own provider is not a wrong path.
+      if (e.status === 404 && !/provider returned/i.test(e.message) && i < paths.length - 1) continue;
       throw e;
     }
   }

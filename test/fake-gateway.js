@@ -18,7 +18,7 @@ export async function fakeGateway({ custom = false, seconds = 4, providers = ['o
     if (provider === 'openrouter') {
       if (path !== `${openrouterPrefix}/chat/completions`) return send(404, { error: 'no route' });
       const out = brain(json, calls);
-      return out.status ? send(out.status, { error: { message: 'nope' } }) : send(200, { choices: [{ message: { role: 'assistant', ...out } }] });
+      return out.status ? send(out.status, { error: { message: out.message ?? 'nope' } }) : send(200, { choices: [{ message: { role: 'assistant', ...out } }] });
     }
     if (provider === 'claude' || provider === 'anthropic') return path === '/v1/messages' ? send(200, brain(json, calls)) : send(404, { error: 'no route' });
     if (provider === 'deepgram') {

@@ -68,8 +68,14 @@ function fit(background, rows) {
 
 // Models are enthusiastic but wobbly knitters: accept their motif only if it is visible.
 export function normaliseMotif(motif, fallbackText = '') {
-  const bg = String(motif?.background ?? '').toUpperCase();
-  if (!YARN[bg] || !Array.isArray(motif?.rows)) return guessMotif(fallbackText);
+  if (!Array.isArray(motif?.rows)) return guessMotif(fallbackText);
+  let bg = String(motif.background ?? '').toUpperCase();
+  if (!YARN[bg]) {
+    // A good drawing with no background colour is still a good drawing. Pick a yarn it does not use.
+    const used = new Set(motif.rows.join('').toUpperCase());
+    const spare = ['P', 'B', 'Y', 'C', 'G', 'O'].filter((c) => !used.has(c));
+    bg = spare[Math.abs(hash(fallbackText)) % spare.length] ?? 'P';
+  }
   const out = fit(bg, motif.rows);
   const visible = out.rows.join('').split('').filter((c) => c !== '.' && c !== bg).length;
   return visible < 8 ? guessMotif(fallbackText) : out;

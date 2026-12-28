@@ -205,3 +205,8 @@ test('Claude is made to answer on the last step, and a cut-off tool call is neve
   const cut = await nana.api('POST', '/talk', { text: 'cut' });
   assert.equal(cut.status, 502); assert.equal((await nana.api('GET', '/sweater')).json?.patches?.length ?? 0, 0);
 });
+
+test('a broken model is not mistaken for a wrong path', async (t) => {
+  const { gateway, nana } = await rig(t, { providers: ['openrouter'], brain: () => ({ status: 404, message: 'Provider returned error' }) });
+  assert.equal((await nana.api('POST', '/talk', { text: 'hi' })).status, 502); assert.equal(gateway.calls.length, 1);
+});

@@ -44,3 +44,9 @@ test('one morning letter a day, in the wearer\'s own morning', () => {
   assert.ok(!wantsLetter({ ...s, lastLetter: '2026-12-28' }, at));
   assert.ok(!wantsLetter({ ...s, lastSeen: '2026-12-01T10:00:00Z' }, at));
 });
+
+test('a drawing without a background colour is kept, on a yarn it does not use', () => {
+  const rows = Array(11).fill('..PPPPBBBYY..');
+  const m = normaliseMotif({ background: '.', rows }, 'loaf');
+  assert.deepEqual(m.rows, rows); assert.ok('CGO'.includes(m.background));
+});

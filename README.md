@@ -30,7 +30,7 @@ Only a brain is needed for the full agent: OpenRouter (free models by default) o
 
 ## Run it on a Sprite
 
-You need [flyctl](https://fly.io/docs/flyctl/install/) 0.5.34 or later and an organization on Sprites 2.
+Clone this repo first. You need [flyctl](https://fly.io/docs/flyctl/install/) 0.5.34 or later and an organization on Sprites 2.
 
 ```bash
 fly auth login
@@ -62,11 +62,13 @@ OpenRouter allows 50 free calls a day, or 1,000 once the account has bought $10 
 ## Run it on a laptop
 
 ```bash
-OPENROUTER_API_KEY=... DEEPGRAM_API_KEY=... npm start   # both keys are optional
+git clone https://github.com/nana-purl/nana-purl.git && cd nana-purl
+cp .env.example .env    # add your keys; both are optional
+npm run local           # http://localhost:8080
 npm test
 ```
 
-Node 20 or later. There are no dependencies to install.
+Node 20.6 or later. There are no dependencies to install. Git ignores `.env`, so your keys stay on your computer. On a Sprite you don't need the file: connectors hold the keys.
 
 ## Code map
 

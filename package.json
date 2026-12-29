@@ -5,9 +5,10 @@
   "type": "module",
   "private": true,
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=20.6" },
   "scripts": {
     "start": "node src/server.js",
+    "local": "node --env-file=.env src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test --test-concurrency=4 test/*.test.js"
   }
